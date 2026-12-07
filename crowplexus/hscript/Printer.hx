@@ -466,12 +466,6 @@ class Printer {
 			case EUsing(name):
 				add("using ");
 				add(name);
-			case EClass(name, fields, extend, interfaces):
-				add("class ");
-				add(name);
-				if (extend != null) { add(" extends "); add(extend); }
-				for (iface in interfaces) { add(" implements "); add(iface); }
-				add(" { /* scripted class */ }");
 		}
 	}
 

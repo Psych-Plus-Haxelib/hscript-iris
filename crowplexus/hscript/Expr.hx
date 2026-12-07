@@ -93,7 +93,6 @@ enum Expr
 	EEnum(name:String, fields:Array<EnumType>);
 	EDirectValue(value:Dynamic);
 	EUsing(name:String);
-	EClass(name:String, fields:Array<Expr>, ?extend:String, interfaces:Array<String>);
 }
 
 typedef Argument = {name: String, ?t: CType, ?opt: Bool, ?value: Expr};

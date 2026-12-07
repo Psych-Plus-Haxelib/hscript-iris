@@ -55,14 +55,12 @@ class Interp {
 	#if haxe3
 	public var variables: Map<String, Dynamic>;
 	public var imports: Map<String, Dynamic>;
-	public var customClasses: Map<String, Dynamic>;
 
 	var locals: Map<String, LocalVar>;
 	var binops: Map<String, Expr->Expr->Dynamic>;
 	#else
 	public var variables: Hash<Dynamic>;
 	public var imports: Hash<Dynamic>;
-	public var customClasses: Hash<Dynamic>;
 
 	var locals: Hash<LocalVar>;
 	var binops: Hash<Expr->Expr->Dynamic>;
@@ -95,11 +93,9 @@ class Interp {
 		#if haxe3
 		variables = new Map<String, Dynamic>();
 		imports = new Map<String, Dynamic>();
-		customClasses = new Map<String, Dynamic>();
 		#else
 		variables = new Hash();
 		imports = new Hash();
-		customClasses = new Hash();
 		#end
 
 		variables.set("null", null);
@@ -169,15 +165,6 @@ class Interp {
 	}
 
 	public function setVar(name: String, v: Dynamic) {
-		#if custom_classes
-		if (!variables.exists(name)) {
-			var self:Dynamic = variables.get("this");
-			if (self != null && (self is psychlua.backend.ScriptedClass.IScriptCustomBehaviour)) {
-				cast(self, psychlua.backend.ScriptedClass.IScriptCustomBehaviour).hset(name, v);
-				return;
-			}
-		}
-		#end
 		variables.set(name, v);
 	}
 
@@ -412,18 +399,6 @@ class Interp {
 			return v;
 		}
 
-		if (customClasses.exists(id)) {
-			return customClasses.get(id);
-		}
-
-		#if custom_classes
-		var self:Dynamic = variables.get("this");
-		if (self != null && (self is psychlua.backend.ScriptedClass.IScriptCustomBehaviour)) {
-			try {
-				return cast(self, psychlua.backend.ScriptedClass.IScriptCustomBehaviour).hget(id);
-			} catch (_:Dynamic) {}
-		}
-		#end
 
 		error(EUnknownVariable(id));
 
@@ -809,21 +784,6 @@ class Interp {
 				return value;
 			case EUsing(name):
 				useUsing(name);
-			case EClass(name, fields, extend, interfaces):
-				#if custom_classes
-				if (customClasses.exists(name))
-					error(ECustom('Class "$name" is already defined.'));
-				inline function resolveClassName(thing: String): String {
-					if (thing == null) return null;
-					var resolved: Class<Any> = imports.exists(thing) ? cast imports.get(thing) : null;
-					if (resolved == null) resolved = variables.exists(thing) ? cast variables.get(thing) : null;
-					return resolved == null ? thing : Type.getClassName(resolved);
-				}
-				customClasses.set(name, new psychlua.backend.ScriptedClass.ScriptClassHandler(this, name, fields, resolveClassName(extend), [for (iface in interfaces) resolveClassName(iface)]));
-				variables.set(name, customClasses.get(name));
-				#else
-				error(ECustom('Custom classes require the "custom-classes" haxedef.'));
-				#end
 		}
 		return null;
 	}
@@ -949,10 +909,6 @@ class Interp {
 	function get(o: Dynamic, f: String): Dynamic {
 		if (o == null)
 			error(EInvalidAccess(f));
-		#if custom_classes
-		if ((o is psychlua.backend.ScriptedClass.IScriptCustomBehaviour))
-			return cast(o, psychlua.backend.ScriptedClass.IScriptCustomBehaviour).hget(f);
-		#end
 		return {
 			#if php
 			// https://github.com/HaxeFoundation/haxe/issues/4915
@@ -975,10 +931,6 @@ class Interp {
 	function set(o: Dynamic, f: String, v: Dynamic): Dynamic {
 		if (o == null)
 			error(EInvalidAccess(f));
-		#if custom_classes
-		if ((o is psychlua.backend.ScriptedClass.IScriptCustomBehaviour))
-			return cast(o, psychlua.backend.ScriptedClass.IScriptCustomBehaviour).hset(f, v);
-		#end
 		try {
 			Reflect.setProperty(o, f, v);
 		} catch (e:Dynamic) {
@@ -1111,23 +1063,10 @@ class Interp {
 	}
 
 	function cnew(cl: String, args: Array<Dynamic>): Dynamic {
-		#if custom_classes
-		if (customClasses.exists(cl)) {
-			var handler: Dynamic = customClasses.get(cl);
-			if ((handler is psychlua.backend.ScriptedClass.IScriptCustomConstructor))
-				return cast(handler, psychlua.backend.ScriptedClass.IScriptCustomConstructor).hnew(args);
-		}
-		#end
 		var c = Type.resolveClass(cl);
 		if (c == null)
 			c = resolve(cl);
 		if (c == null) error(EInvalidClass(cl));
-		#if custom_classes
-		return (c is psychlua.backend.ScriptedClass.IScriptCustomConstructor)
-			? cast(c, psychlua.backend.ScriptedClass.IScriptCustomConstructor).hnew(args)
-			: Type.createInstance(c, args);
-		#else
 		return Type.createInstance(c, args);
-		#end
 	}
 }
